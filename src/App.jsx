@@ -103,6 +103,19 @@ function sessionSortTime(session) {
 }
 
 /** Pending, never started, and no session_date yet → voucher can be handed out. */
+/** Row/card tint: idle until a date, gold once started, lilac once ended. Completed stays white. */
+function sessionPhaseClass(session) {
+  const status = String(session?.status || '').toLowerCase()
+  const history = session?.sessionHistory || {}
+  if (status === 'completed' || history.completed) return ''
+  const ended = status === 'ended' || history.ended || hasSessionTime(session?.endTime)
+  const started = status === 'started' || history.started || hasSessionTime(session?.startTime)
+  if (ended) return 'phase-ended'
+  if (started) return 'phase-started'
+  if (!session?.dateTime) return 'phase-idle'
+  return ''
+}
+
 function voucherAvailable(session) {
   return (
     !!session?.sessionCode &&
@@ -283,10 +296,11 @@ function SessionMobileCard({
   const service = [s.sessionType, s.massageType].filter(Boolean).join(' · ') || '—'
   const cycleBits = [cycle.line, s.hands ? `${s.hands} hands` : ''].filter(Boolean).join('  |  ')
   const clientCycle = clientCycleLine(s, selectedClient)
+  const phase = sessionPhaseClass(s)
 
   return (
     <li
-      className={`session-card${active ? ' row-active' : ''}`}
+      className={`session-card${active ? ' row-active' : ''}${phase ? ` ${phase}` : ''}`}
       data-session-code={s.sessionCode || ''}
     >
       <div className="session-card-hero">
@@ -1701,6 +1715,9 @@ export default function App() {
           return sp && phone && (sp === phone || sp.endsWith(phone) || phone.endsWith(sp))
         })
         .sort((a, b) => {
+          const aStarted = a.dateTime ? 1 : 0
+          const bStarted = b.dateTime ? 1 : 0
+          if (aStarted !== bStarted) return aStarted - bStarted
           const ca = Number(a.cycleNum) || 0
           const cb = Number(b.cycleNum) || 0
           if (ca !== cb) return ca - cb
@@ -2527,7 +2544,7 @@ export default function App() {
                 </>
               ) : listMode === 'client' ? (
                 <>
-                  <span className="date-label">Ordered by cycle</span>
+                  <span className="date-label">Not started first · then by cycle</span>
                   <button
                     type="button"
                     className="btn small ghost"
@@ -2673,12 +2690,15 @@ export default function App() {
                       <tr
                         key={s.sessionCode || `row-${i}`}
                         data-session-code={s.sessionCode || ''}
-                        className={
+                        className={[
                           activeSession?.sessionCode &&
                           activeSession.sessionCode === s.sessionCode
                             ? 'row-active'
-                            : ''
-                        }
+                            : '',
+                          sessionPhaseClass(s),
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                       >
                         <td>
                           <span className="session-index">{i + 1}</span>

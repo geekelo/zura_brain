@@ -1314,8 +1314,39 @@ table tbody tr:hover {
   background: #faf8ff;
 }
 
-.session-table tbody tr.row-active td {
+.session-table tbody tr.row-active:not(.phase-idle):not(.phase-started):not(.phase-ended) td {
   background: #f6f1ff;
+}
+
+.session-table tbody tr.phase-idle td {
+  background: rgba(120, 113, 108, 0.1);
+}
+
+.session-table tbody tr.phase-started td {
+  background: #f4d88a30;
+}
+
+.session-table tbody tr.phase-ended td {
+  background: rgba(168, 85, 247, 0.1);
+}
+
+.session-table tbody tr.phase-idle:hover td {
+  background: rgba(120, 113, 108, 0.16);
+}
+
+.session-table tbody tr.phase-started:hover td {
+  background: #ebc76d40;
+}
+
+.session-table tbody tr.phase-ended:hover td {
+  background: rgba(168, 85, 247, 0.16);
+}
+
+.session-table tbody tr.row-active.phase-idle,
+.session-table tbody tr.row-active.phase-started,
+.session-table tbody tr.row-active.phase-ended {
+  outline: 2px solid #7c3aed;
+  outline-offset: 1px;
 }
 
 .session-index {
@@ -1899,6 +1930,48 @@ table tbody tr:hover {
 
 .session-card.row-active {
   border-color: color-mix(in srgb, var(--purple) 45%, #ede9fe);
+}
+
+.session-card.phase-idle {
+  background: rgba(120, 113, 108, 0.1);
+  border-color: rgba(120, 113, 108, 0.2);
+}
+
+.session-card.phase-idle .session-card-hero {
+  background: linear-gradient(180deg, rgba(120, 113, 108, 0.12) 0%, rgba(120, 113, 108, 0.06) 100%);
+}
+
+.session-card.phase-idle .session-card-section {
+  background: rgba(120, 113, 108, 0.12);
+  border-color: rgba(120, 113, 108, 0.2);
+}
+
+.session-card.phase-started {
+  background: #f4d88a61;
+  border-color: #e2c26a6e;
+}
+
+.session-card.phase-started .session-card-hero {
+  background: linear-gradient(180deg, rgba(244, 216, 138, 0.3) 0%, rgba(244, 216, 138, 0.2) 100%);
+}
+
+.session-card.phase-started .session-card-section {
+  background: rgba(244, 216, 138, 0.3);
+  border-color: rgba(226, 194, 106, 0.4);
+}
+
+.session-card.phase-ended {
+  background: rgba(168, 85, 247, 0.1);
+  border-color: rgba(168, 85, 247, 0.22);
+}
+
+.session-card.phase-ended .session-card-hero {
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.12) 0%, rgba(168, 85, 247, 0.06) 100%);
+}
+
+.session-card.phase-ended .session-card-section {
+  background: rgba(168, 85, 247, 0.12);
+  border-color: rgba(168, 85, 247, 0.2);
 }
 
 .session-card-hero {
