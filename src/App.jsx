@@ -38,6 +38,7 @@ import {
   toTimeOfDay,
   formatDuration,
 } from './api'
+import { downloadVoucher } from './voucher'
 import SessionActions from './SessionActions'
 import SessionTherapists from './SessionTherapists'
 import AddPaymentModal from './AddPaymentModal'
@@ -77,8 +78,36 @@ function formatLongDate(date) {
   })
 }
 
+const NO_SESSION_DATE = 'No session date'
+
+function sessionSortTime(session) {
+  const t = Date.parse(session?.dateTime || session?.createdAt || '')
+  return Number.isNaN(t) ? 0 : t
+}
+
+/** Pending, never started, and no session_date yet → voucher can be handed out. */
+function voucherAvailable(session) {
+  return (
+    !!session?.sessionCode &&
+    !session.dateTime &&
+    String(session.status || '').toLowerCase() === 'pending' &&
+    !hasSessionTime(session.startTime)
+  )
+}
+
+function IconDownload({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 19h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 function formatDateTime(iso) {
+  if (!iso) return NO_SESSION_DATE
   const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return NO_SESSION_DATE
   return d.toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -89,6 +118,7 @@ function formatDateTime(iso) {
 }
 
 function formatSessionDay(iso) {
+  if (!iso) return NO_SESSION_DATE
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -220,6 +250,7 @@ function SessionMobileCard({
   onSupport,
   onComment,
   onDispute,
+  onVoucher,
   onManage,
   onOpenReceipt,
 }) {
@@ -422,6 +453,16 @@ function SessionMobileCard({
             <IconComment size={22} />
           </button>
         </div>
+        {voucherAvailable(s) ? (
+          <button
+            type="button"
+            className="session-voucher-btn"
+            onClick={() => onVoucher?.(s)}
+          >
+            <IconDownload size={15} />
+            Download voucher
+          </button>
+        ) : null}
         {s.sessionHistory?.disputed ? (
           <button
             type="button"
@@ -663,7 +704,7 @@ export default function App() {
   const [sendingNote, setSendingNote] = useState(false)
   const [preferencesText, setPreferencesText] = useState('')
   const [savingPreferences, setSavingPreferences] = useState(false)
-  const [dateFilter, setDateFilter] = useState('today') // today | yesterday | pick | disputed
+  const [dateFilter, setDateFilter] = useState('today') // nodate | today | yesterday | pick | disputed
   const [pickedDate, setPickedDate] = useState(() => todayISO().toISOString().slice(0, 10))
   /** day = date filter; client = all sessions for selected client (by cycle) */
   const [listMode, setListMode] = useState('day') // day | client
@@ -1227,7 +1268,8 @@ export default function App() {
       })
       setForm(emptyForm())
       setPanel(null)
-      setDateFilter('today')
+      // New sessions have no session_date until they are started.
+      setDateFilter(row.dateTime ? 'today' : 'nodate')
       showToast('Session saved')
       refreshSessions()
     } catch (err) {
@@ -1464,6 +1506,14 @@ export default function App() {
     setDisputeSession(s)
   }
 
+  async function handleDownloadVoucher(s) {
+    try {
+      await downloadVoucher(s)
+    } catch (err) {
+      showToast(err?.message || 'Could not download voucher')
+    }
+  }
+
   function scrollToSession(sessionCode) {
     if (!sessionCode) return
     const matches = [...document.querySelectorAll('[data-session-code]')].filter(
@@ -1546,17 +1596,23 @@ export default function App() {
           const ca = Number(a.cycleNum) || 0
           const cb = Number(b.cycleNum) || 0
           if (ca !== cb) return ca - cb
-          return new Date(a.dateTime) - new Date(b.dateTime)
+          return sessionSortTime(a) - sessionSortTime(b)
         })
+    }
+    if (dateFilter === 'nodate') {
+      return saved
+        .filter((s) => !s.dateTime)
+        .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
     }
     if (dateFilter === 'disputed') {
       return saved
         .filter((s) => String(s.status || '').toLowerCase() === 'disputed')
-        .sort((a, b) => new Date(b.dateTime) - new Date(a.dateTime))
+        .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
     }
+    // Day filters use session_date only (never created_at).
     return saved
-      .filter((s) => startOfDay(s.dateTime).getTime() === filterDate.getTime())
-      .sort((a, b) => new Date(b.dateTime) - new Date(a.dateTime))
+      .filter((s) => s.dateTime && startOfDay(s.dateTime).getTime() === filterDate.getTime())
+      .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
   }, [saved, filterDate, dateFilter, listMode, client])
 
   return (
@@ -2360,6 +2416,16 @@ export default function App() {
                 <>
                   <button
                     type="button"
+                    className={dateFilter === 'nodate' ? 'active' : ''}
+                    onClick={() => {
+                      setListMode('day')
+                      setDateFilter('nodate')
+                    }}
+                  >
+                    No date
+                  </button>
+                  <button
+                    type="button"
                     className={dateFilter === 'today' ? 'active' : ''}
                     onClick={() => {
                       setListMode('day')
@@ -2398,7 +2464,9 @@ export default function App() {
                   >
                     Disputed
                   </button>
-                  {dateFilter === 'disputed' ? (
+                  {dateFilter === 'nodate' ? (
+                    <span className="date-label">Not started yet</span>
+                  ) : dateFilter === 'disputed' ? (
                     <span className="date-label">Current status disputed</span>
                   ) : dateFilter === 'pick' ? (
                     <input
@@ -2435,7 +2503,9 @@ export default function App() {
                 ? 'Loading sessions…'
                 : listMode === 'client'
                   ? 'No sessions for this client.'
-                  : dateFilter === 'disputed'
+                  : dateFilter === 'nodate'
+                    ? 'No sessions without a session date.'
+                    : dateFilter === 'disputed'
                     ? 'No sessions with status disputed.'
                     : 'No saved sessions for this day.'}
             </p>
@@ -2676,6 +2746,16 @@ export default function App() {
                               >
                                 <IconComment />
                               </IconButton>
+                              {voucherAvailable(s) ? (
+                                <button
+                                  type="button"
+                                  className="desk-text-btn desk-voucher-btn"
+                                  onClick={() => handleDownloadVoucher(s)}
+                                >
+                                  <IconDownload size={13} />
+                                  Voucher
+                                </button>
+                              ) : null}
                               {s.sessionHistory?.disputed ? (
                                 <button
                                   type="button"
@@ -2729,6 +2809,7 @@ export default function App() {
                     onSupport={openClientSupport}
                     onComment={openAddComment}
                     onDispute={openDispute}
+                    onVoucher={handleDownloadVoucher}
                     onManage={openManageSession}
                     onOpenReceipt={setReceiptLightbox}
                   />

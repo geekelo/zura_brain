@@ -419,7 +419,8 @@ export function normalizeSession(apiSession, extras = {}) {
     clientPhone: nestedClient?.phone || extras.clientPhone || apiSession.client_phone || '',
     clientCycle: nestedClient?.cycle ?? null,
     clientCycleLength: nestedClient?.cycle_length ?? null,
-    dateTime: apiSession.session_date || apiSession.created_at || new Date().toISOString(),
+    // Empty until the session is started (session_date is null on create).
+    dateTime: apiSession.session_date || '',
     createdAt: apiSession.created_at || '',
     sessionType: (() => {
       const raw = String(apiSession.session_type || '').trim()

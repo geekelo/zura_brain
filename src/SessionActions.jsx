@@ -88,7 +88,8 @@ function emptyUpdate(session) {
     ),
     session_type: toSentenceCase(session.sessionType) || sessionTypes[0],
     massage_type: session.massageType || DEFAULT_MASSAGE_TYPE,
-    session_date: toDateInputValue(session.dateTime || createdAt),
+    // Blank when the session has not been started (no session_date yet).
+    session_date: toDateInputValue(session.dateTime),
     created_at: createdAt,
     hands: session.hands || '2',
   }
@@ -1019,7 +1020,11 @@ export default function SessionActions({
               value={updateForm.session_date || ''}
               onChange={(e) => setU('session_date', e.target.value)}
             />
-            <span className="field-hint">Time stays as when the session was created</span>
+            <span className="field-hint">
+              {updateForm.session_date
+                ? 'Time stays as when the session was created'
+                : 'Set automatically when the session is started'}
+            </span>
           </label>
           <fieldset className="seg">
             <legend>Lunez</legend>
