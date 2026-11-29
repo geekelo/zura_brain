@@ -462,6 +462,23 @@
   min-width: 0;
 }
 
+.client-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -8px 0 -4px;
+}
+
+.client-nav .text-btn {
+  color: var(--purple);
+  font-weight: 600;
+}
+
+.client-nav .text-btn:hover {
+  text-decoration: underline;
+}
+
 .client-panel-qr {
   display: flex;
   align-items: stretch;
@@ -3649,4 +3666,11 @@ table tbody tr.row-active {
 .date-filters > button.active:hover,
 .action-tabs button.active:hover {
   background: #46347e;
+}
+
+.empty-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }

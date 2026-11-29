@@ -78,7 +78,24 @@ function formatLongDate(date) {
   })
 }
 
-const NO_SESSION_DATE = 'No session date'
+const NO_SESSION_DATE = 'Not Started'
+
+const SESSION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Session codes are 8 hex chars (or a UUID). Safe to look up remotely when not cached. */
+function isRemoteSessionCodeCandidate(text) {
+  const q = String(text || '').trim()
+  return (/^[0-9a-f]{8}$/i.test(q) && /[a-f]/i.test(q)) || SESSION_UUID_RE.test(q)
+}
+
+/** Exact (case-insensitive) match, or a code prefix of 4+ characters. */
+function findSessionsByCode(list, text) {
+  const q = String(text || '').trim().toLowerCase()
+  if (q.length < 4) return []
+  const exact = list.filter((s) => s.sessionCode && s.sessionCode.toLowerCase() === q)
+  if (exact.length) return exact
+  return list.filter((s) => s.sessionCode && s.sessionCode.toLowerCase().startsWith(q))
+}
 
 function sessionSortTime(session) {
   const t = Date.parse(session?.dateTime || session?.createdAt || '')
@@ -692,6 +709,7 @@ export default function App() {
   const [scanQrOpen, setScanQrOpen] = useState(false)
   const [searched, setSearched] = useState(false)
   const [results, setResults] = useState([])
+  const [lastResults, setLastResults] = useState([])
   const [client, setClient] = useState(null)
   const [booked, setBooked] = useState({})
   const [saved, setSaved] = useState([])
@@ -707,7 +725,8 @@ export default function App() {
   const [dateFilter, setDateFilter] = useState('today') // nodate | today | yesterday | pick | disputed
   const [pickedDate, setPickedDate] = useState(() => todayISO().toISOString().slice(0, 10))
   /** day = date filter; client = all sessions for selected client (by cycle) */
-  const [listMode, setListMode] = useState('day') // day | client
+  const [listMode, setListMode] = useState('day') // day | client | session
+  const [sessionMatches, setSessionMatches] = useState([]) // session codes found by search / QR
   const [bookedStaffCode, setBookedStaffCode] = useState('')
   const [toast, setToast] = useState('')
   const [savingClient, setSavingClient] = useState(false)
@@ -915,6 +934,46 @@ export default function App() {
     return staff
   }
 
+  /** Cached sessions first; fetch the list once if the text looks like a session code. */
+  async function lookupSessionsByCode(q) {
+    const local = findSessionsByCode(saved, q)
+    if (local.length) return local
+    if (!isRemoteSessionCodeCandidate(q)) return []
+    const result = await listPosSessions({})
+    if (!result.ok) return []
+    const found = findSessionsByCode(result.sessions, q)
+    if (found.length) {
+      setSaved((prev) => {
+        const codes = new Set(found.map((s) => s.sessionCode))
+        return [...found, ...prev.filter((s) => !codes.has(s.sessionCode))]
+      })
+    }
+    return found
+  }
+
+  function openSessionMatches(matches, q) {
+    const codes = matches.map((s) => s.sessionCode)
+    setQuery(q)
+    setSearched(false)
+    setResults([])
+    setClient(null)
+    setPanel(null)
+    setSessionMatches(codes)
+    setListMode('session')
+    showToast(codes.length === 1 ? `Session ${codes[0]}` : `${codes.length} sessions match`)
+    setTimeout(() => scrollToSession(codes[0]), 80)
+  }
+
+  function closeSearchResults() {
+    setResults([])
+    setSearched(false)
+  }
+
+  function closeSessionSearch() {
+    setSessionMatches([])
+    setListMode('day')
+  }
+
   async function runSearch(e, overrideQuery, { selectSingle = false } = {}) {
     e?.preventDefault()
     const q = String(overrideQuery ?? query).trim()
@@ -927,6 +986,7 @@ export default function App() {
     setQuery(q)
     setSearched(true)
     setClient(null)
+    setLastResults([])
     setListMode('day')
     setPanel(null)
     setActiveSession(null)
@@ -939,6 +999,12 @@ export default function App() {
     setSearching(true)
 
     try {
+      const codeMatches = await lookupSessionsByCode(q)
+      if (codeMatches.length) {
+        openSessionMatches(codeMatches, q)
+        return
+      }
+
       const result = await searchPosClients(q)
       if (!result.ok) {
         setResults([])
@@ -974,6 +1040,7 @@ export default function App() {
     setClient(null)
     setListMode('day')
     setResults([])
+    setLastResults([])
     setActiveSession(null)
     setAssignSession(null)
     setAddPaymentSession(null)
@@ -1069,7 +1136,45 @@ export default function App() {
     }
   }
 
+  function resetClientWork() {
+    setPanel(null)
+    setActiveSession(null)
+    setAssignSession(null)
+    setAddPaymentSession(null)
+    setConfirmPaymentsSession(null)
+    setClientSupportSession(null)
+    setAddCommentSession(null)
+    setNote('')
+    setNoteSent(false)
+  }
+
+  function leaveClient() {
+    const wasClientList = listMode === 'client'
+    setClient(null)
+    resetClientWork()
+    setListMode('day')
+    if (wasClientList) refreshSessions({})
+  }
+
+  function closeClient() {
+    leaveClient()
+    setLastResults([])
+    setResults([])
+    setSearched(false)
+  }
+
+  function backToResults() {
+    const list = lastResults
+    leaveClient()
+    setResults(list)
+    setSearched(true)
+    setTimeout(() => {
+      document.querySelector('.results-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 60)
+  }
+
   function selectClient(c) {
+    setLastResults(results.length > 1 ? results : [])
     setClient(c)
     setResults([])
     setPanel(null)
@@ -1585,6 +1690,9 @@ export default function App() {
   }, [dateFilter, pickedDate])
 
   const filteredSaved = useMemo(() => {
+    if (listMode === 'session') {
+      return saved.filter((s) => s.sessionCode && sessionMatches.includes(s.sessionCode))
+    }
     if (listMode === 'client' && client?.phone) {
       const phone = String(client.phone).replace(/\D/g, '')
       return [...saved]
@@ -1613,7 +1721,7 @@ export default function App() {
     return saved
       .filter((s) => s.dateTime && startOfDay(s.dateTime).getTime() === filterDate.getTime())
       .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
-  }, [saved, filterDate, dateFilter, listMode, client])
+  }, [saved, filterDate, dateFilter, listMode, client, sessionMatches])
 
   return (
     <div className="fd">
@@ -1646,14 +1754,14 @@ export default function App() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name, phone, or scan QR"
-              aria-label="Search client by name or phone"
+              placeholder="Search name, phone, session code, or scan QR"
+              aria-label="Search client by name or phone, or session by code"
             />
             <button
               type="button"
               className="btn outline"
               onClick={() => setScanQrOpen(true)}
-              title="Scan client QR code"
+              title="Scan client or voucher QR code"
             >
               Scan QR
             </button>
@@ -1666,7 +1774,7 @@ export default function App() {
           </div>
           <div className="info-banner">
             <span className="info-i">i</span>
-            Search by name or phone, or scan a Zura Spa client QR — the phone fills the search field.
+            Search by name, phone, or session code, or scan a client or voucher QR — it fills the search field.
           </div>
         </form>
 
@@ -1677,13 +1785,18 @@ export default function App() {
           showToast={showToast}
         />
 
-        {searched && !client && results.length === 0 && panel !== 'create' && (
+        {searched && !searching && !client && results.length === 0 && panel !== 'create' && (
           <div className="empty-card">
-            <h2>No client found</h2>
-            <p>Try another name or phone, or create a new client.</p>
-            <button type="button" className="btn primary" onClick={openCreateClient}>
-              + Create Client
-            </button>
+            <h2>No client or session found</h2>
+            <p>Try another name, phone, or session code, or create a new client.</p>
+            <div className="empty-card-actions">
+              <button type="button" className="btn primary" onClick={openCreateClient}>
+                + Create Client
+              </button>
+              <button type="button" className="btn ghost" onClick={closeSearchResults}>
+                Close
+              </button>
+            </div>
           </div>
         )}
 
@@ -1879,7 +1992,12 @@ export default function App() {
 
         {results.length > 0 && !client && (
           <section className="card results-card">
-            <h2>Search results</h2>
+            <div className="panel-head">
+              <h2>Search results</h2>
+              <button type="button" className="text-btn close-btn" onClick={closeSearchResults}>
+                Close ✕
+              </button>
+            </div>
             <ul className="result-list">
               {results.map((c) => (
                 <li key={clientKey(c) || c.phone || c.name}>
@@ -1901,6 +2019,18 @@ export default function App() {
           <section className="card client-card">
             <div className="client-panel">
               <div className="client-panel-main">
+                <div className="client-nav">
+                  {lastResults.length > 1 ? (
+                    <button type="button" className="text-btn client-nav-back" onClick={backToResults}>
+                      ← Back to results
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button type="button" className="text-btn close-btn" onClick={closeClient}>
+                    Close ✕
+                  </button>
+                </div>
                 <div className="client-identity">
                   <span className="avatar xl">{client.initials}</span>
                   <div className="client-identity-body">
@@ -2377,13 +2507,25 @@ export default function App() {
         <section className="card saved-card">
           <div className="saved-head">
             <h2>
-              {listMode === 'client' && client
-                ? `Sessions · ${client.name || client.phone}`
-                : 'Saved Sessions'}
+              {listMode === 'session'
+                ? `Session · ${sessionMatches.length === 1 ? sessionMatches[0] : query}`
+                : listMode === 'client' && client
+                  ? `Sessions · ${client.name || client.phone}`
+                  : 'Saved Sessions'}
               {loadingSessions ? ' …' : ''}
             </h2>
             <div className="date-filters">
-              {listMode === 'client' ? (
+              {listMode === 'session' ? (
+                <>
+                  <span className="date-label">Found by session code</span>
+                  <button type="button" className="btn small ghost" onClick={closeSessionSearch}>
+                    Close ✕
+                  </button>
+                  <button type="button" className="btn small ghost" onClick={() => refreshSessions()}>
+                    Refresh
+                  </button>
+                </>
+              ) : listMode === 'client' ? (
                 <>
                   <span className="date-label">Ordered by cycle</span>
                   <button

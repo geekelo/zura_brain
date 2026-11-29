@@ -30,6 +30,21 @@ export function phoneFromQrText(text) {
   return ''
 }
 
+const SESSION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Voucher QR codes contain the session code (8 hex chars or a UUID). */
+export function sessionCodeFromQrText(text) {
+  const raw = String(text || '').trim()
+  if (SESSION_UUID_RE.test(raw)) return raw
+  if (/^[0-9a-f]{8}$/i.test(raw) && /[a-f]/i.test(raw)) return raw
+  return ''
+}
+
+/** Search text from a scanned QR: session code first, then a phone number. */
+export function searchTextFromQr(text) {
+  return sessionCodeFromQrText(text) || phoneFromQrText(text)
+}
+
 async function stopScanner(scanner) {
   if (!scanner) return
   try {
@@ -76,9 +91,9 @@ export default function PhoneQrScanner({ open, onClose, onScan, showToast }) {
           { fps: 10, qrbox: { width: 240, height: 240 } },
           (decoded) => {
             if (handledRef.current || cancelled) return
-            const phone = phoneFromQrText(decoded)
+            const phone = searchTextFromQr(decoded)
             if (!phone) {
-              showToastRef.current?.('QR did not contain a phone number')
+              showToastRef.current?.('QR did not contain a phone number or session code')
               return
             }
             handledRef.current = true
@@ -117,9 +132,9 @@ export default function PhoneQrScanner({ open, onClose, onScan, showToast }) {
       const fileScanner = new Html5Qrcode(fileReaderId, { verbose: false })
       const decoded = await fileScanner.scanFile(file, false)
       await stopScanner(fileScanner)
-      const phone = phoneFromQrText(decoded)
+      const phone = searchTextFromQr(decoded)
       if (!phone) {
-        showToastRef.current?.('QR did not contain a phone number')
+        showToastRef.current?.('QR did not contain a phone number or session code')
         return
       }
       handledRef.current = true
@@ -136,18 +151,18 @@ export default function PhoneQrScanner({ open, onClose, onScan, showToast }) {
       className="client-qr-lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label="Scan client QR"
+      aria-label="Scan client or voucher QR"
       onClick={onClose}
     >
       <div className="client-qr-lightbox-panel scan-qr-panel" onClick={(ev) => ev.stopPropagation()}>
         <div className="panel-head">
-          <h2>Scan client QR</h2>
+          <h2>Scan client or voucher QR</h2>
           <button type="button" className="text-btn" onClick={onClose}>
             Close
           </button>
         </div>
         <p className="muted note-intro">
-          Point the camera at a Zura Spa client QR. The phone number fills the search field.
+          Point the camera at a client QR or a voucher QR. The phone or session code fills the search field.
         </p>
         {starting && !error ? <p className="muted">Starting camera…</p> : null}
         {error ? <p className="scan-qr-error">{error}</p> : null}

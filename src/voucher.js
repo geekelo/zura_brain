@@ -1,3 +1,4 @@
+import QRCode from 'qrcode'
 import templateUrl from './assets/voucher-template.jpg'
 
 // Positions on the 1024 x 512 voucher template.
@@ -7,6 +8,8 @@ const TYPE_BOXES = {
   single: { x: 272, y: 384 },
   couple: { x: 460, y: 384 },
 }
+// Centre of the "Scan voucher number" frame on the template.
+const QR_FRAME = { cx: 763, cy: 262, box: 132, qr: 120 }
 const INK = '#2e1065'
 
 function loadTemplate() {
@@ -54,6 +57,30 @@ export async function renderVoucherBlob(session) {
     ctx.font = `700 ${size}px "Courier New", ui-monospace, monospace`
   }
   ctx.fillText(code, NUMBER_BOX.x + 12, NUMBER_BOX.y + NUMBER_BOX.h / 2 + 1)
+
+  if (code) {
+    const qr = document.createElement('canvas')
+    await QRCode.toCanvas(qr, String(session.sessionCode), {
+      width: QR_FRAME.qr * scale,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: INK, light: '#ffffff' },
+    })
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(
+      QR_FRAME.cx - QR_FRAME.box / 2,
+      QR_FRAME.cy - QR_FRAME.box / 2,
+      QR_FRAME.box,
+      QR_FRAME.box,
+    )
+    ctx.drawImage(
+      qr,
+      QR_FRAME.cx - QR_FRAME.qr / 2,
+      QR_FRAME.cy - QR_FRAME.qr / 2,
+      QR_FRAME.qr,
+      QR_FRAME.qr,
+    )
+  }
 
   const type = String(session.sessionType || '').trim().toLowerCase()
   if (TYPE_BOXES[type]) drawTick(ctx, TYPE_BOXES[type])
