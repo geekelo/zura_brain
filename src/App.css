@@ -194,7 +194,7 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #bfdbfe;
+  background: #ddd6fe;
   font-size: 0.75rem;
   font-weight: 700;
   flex-shrink: 0;
@@ -1356,8 +1356,9 @@ table tbody tr:hover {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: #f3e8ff;
-  color: #6d28d9;
+  background: transparent;
+  border: 1px solid #000;
+  color: #000;
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -1995,8 +1996,9 @@ table tbody tr:hover {
   align-items: center;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #fff;
-  color: var(--purple);
+  background: transparent;
+  border: 1px solid #000;
+  color: #000;
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -2074,7 +2076,7 @@ table tbody tr:hover {
 
 .session-card-icon {
   flex: 0 0 auto;
-  color: #7c3aed;
+  color: #000;
 }
 
 .session-card-chips {
@@ -2142,12 +2144,13 @@ table tbody tr:hover {
   flex: 0 0 28px;
   border-radius: 10px;
   background: #f5f3ff;
-  color: #7c3aed;
+  color: #000;
 }
 
 .session-card-glyph .lotus {
   width: 22px;
   height: 22px;
+  color: #000;
 }
 
 .session-card-times {
