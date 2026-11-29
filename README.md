@@ -11,7 +11,7 @@ All POS routes are under `/pos`. Default API base: `https://zura-brain-api.fly.d
 | Search clients | `GET /pos/clients?search=` (min 3 chars; name/phone) — Scan QR fills phone into search |
 | Create client | `POST /pos/clients` `{ code, client }` (no preferences) |
 | Client preferences | `PATCH`/`PUT` `/pos/clients/preferences` `{ phone, client_preferences }` (no admin code) |
-| List sessions | `GET /pos/sessions` — `?phone=` returns that client's sessions by cycle (`404` if unknown) |
+| List sessions | `GET /pos/sessions` — `?phone=` returns that client's sessions by cycle (`404` if unknown). The front desk always sends a filter: `?from=&to=` (ISO instants, `session_date` in `[from, to)` for the selected local day), `?no_date=true` (never started), `?status=disputed`, or `?session_code=` (exact, or 4+ character prefix) |
 | Create session | `POST /pos/sessions` `{ st, client_phone, session, client_support? }` — `session.off_cycle` defaults `false` |
 | Update session | `PATCH /pos/sessions/:ss` `{ st, session, client_support? }` — `off_cycle` + support create/update via `type` |
 | Status | `PATCH /pos/sessions/:ss/status` `{ th\|tc, status }` — `completed`/`disputed` need admin `tc` only |

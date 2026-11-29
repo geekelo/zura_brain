@@ -517,11 +517,21 @@ export async function updatePosClientPreferences({ phone, client_preferences, me
 
 /**
  * GET /pos/sessions
- * Optional `phone` — that client's sessions ordered by cycle. Unknown phone → 404.
+ * Optional filters (combine as needed):
+ * - `phone` — that client's sessions ordered by cycle. Unknown phone → 404.
+ * - `from` / `to` — ISO instants, session_date in [from, to). Used for "sessions on this day".
+ * - `noDate` — only sessions that were never started (session_date is null).
+ * - `status` — e.g. `disputed`.
+ * - `sessionCode` — exact code, or a 4+ character prefix.
  */
-export async function listPosSessions({ phone } = {}) {
+export async function listPosSessions({ phone, from, to, noDate, status, sessionCode } = {}) {
   const params = new URLSearchParams()
   if (phone) params.set('phone', String(phone).trim())
+  if (noDate) params.set('no_date', 'true')
+  if (from) params.set('from', from)
+  if (to) params.set('to', to)
+  if (status) params.set('status', String(status).trim())
+  if (sessionCode) params.set('session_code', String(sessionCode).trim())
   const qs = params.toString()
   const res = await fetch(url(`/pos/sessions${qs ? `?${qs}` : ''}`), {
     method: 'GET',

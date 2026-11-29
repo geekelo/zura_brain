@@ -1318,28 +1318,29 @@ table tbody tr:hover {
   background: #f6f1ff;
 }
 
+/* Tint at the top of the row, fading to white. Vertical so every cell matches (no seams). */
 .session-table tbody tr.phase-idle td {
-  background: rgba(120, 113, 108, 0.1);
+  background: linear-gradient(180deg, rgba(120, 113, 108, 0.1) 0%, #ffffff 100%);
 }
 
 .session-table tbody tr.phase-started td {
-  background: #f4d88a30;
+  background: linear-gradient(180deg, rgba(244, 216, 138, 0.1) 0%, #ffffff 100%);
 }
 
 .session-table tbody tr.phase-ended td {
-  background: rgba(168, 85, 247, 0.1);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, #ffffff 100%);
 }
 
 .session-table tbody tr.phase-idle:hover td {
-  background: rgba(120, 113, 108, 0.16);
+  background: linear-gradient(180deg, rgba(120, 113, 108, 0.16) 0%, #ffffff 100%);
 }
 
 .session-table tbody tr.phase-started:hover td {
-  background: #ebc76d40;
+  background: linear-gradient(180deg, #ebc76d40 0%, #ffffff 100%);
 }
 
 .session-table tbody tr.phase-ended:hover td {
-  background: rgba(168, 85, 247, 0.16);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.16) 0%, #ffffff 100%);
 }
 
 .session-table tbody tr.row-active.phase-idle,
@@ -1933,12 +1934,12 @@ table tbody tr:hover {
 }
 
 .session-card.phase-idle {
-  background: rgba(120, 113, 108, 0.1);
+  background: linear-gradient(180deg, rgba(120, 113, 108, 0.1) 0%, #ffffff 100%);
   border-color: rgba(120, 113, 108, 0.2);
 }
 
 .session-card.phase-idle .session-card-hero {
-  background: linear-gradient(180deg, rgba(120, 113, 108, 0.12) 0%, rgba(120, 113, 108, 0.06) 100%);
+  background: linear-gradient(180deg, rgba(120, 113, 108, 0.1) 0%, rgba(120, 113, 108, 0) 100%);
 }
 
 .session-card.phase-idle .session-card-section {
@@ -1947,12 +1948,12 @@ table tbody tr:hover {
 }
 
 .session-card.phase-started {
-  background: #f4d88a61;
+  background: linear-gradient(180deg, rgba(244, 216, 138, 0.1) 0%, #ffffff 100%);
   border-color: #e2c26a6e;
 }
 
 .session-card.phase-started .session-card-hero {
-  background: linear-gradient(180deg, rgba(244, 216, 138, 0.3) 0%, rgba(244, 216, 138, 0.2) 100%);
+  background: linear-gradient(180deg, rgba(244, 216, 138, 0.1) 0%, rgba(244, 216, 138, 0) 100%);
 }
 
 .session-card.phase-started .session-card-section {
@@ -1961,12 +1962,12 @@ table tbody tr:hover {
 }
 
 .session-card.phase-ended {
-  background: rgba(168, 85, 247, 0.1);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, #ffffff 100%);
   border-color: rgba(168, 85, 247, 0.22);
 }
 
 .session-card.phase-ended .session-card-hero {
-  background: linear-gradient(180deg, rgba(168, 85, 247, 0.12) 0%, rgba(168, 85, 247, 0.06) 100%);
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, rgba(168, 85, 247, 0) 100%);
 }
 
 .session-card.phase-ended .session-card-section {

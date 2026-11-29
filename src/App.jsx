@@ -80,21 +80,33 @@ function formatLongDate(date) {
 
 const NO_SESSION_DATE = 'Not Started'
 
-const SESSION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** Session codes are 8 hex chars (or a UUID). Safe to look up remotely when not cached. */
-function isRemoteSessionCodeCandidate(text) {
+/**
+ * Text that could be a session code (hex, optionally dashed, 4+ chars). The API does the
+ * matching; phone numbers and generated phone codes (YYYY-MM-DD-…) are skipped.
+ */
+function isSessionCodeCandidate(text) {
   const q = String(text || '').trim()
-  return (/^[0-9a-f]{8}$/i.test(q) && /[a-f]/i.test(q)) || SESSION_UUID_RE.test(q)
+  if (!/^[0-9a-f-]{4,36}$/i.test(q)) return false
+  if (/^\d{9,}$/.test(q)) return false
+  if (/^\d{4}-\d{2}-\d{2}-/.test(q)) return false
+  return true
 }
 
-/** Exact (case-insensitive) match, or a code prefix of 4+ characters. */
-function findSessionsByCode(list, text) {
-  const q = String(text || '').trim().toLowerCase()
-  if (q.length < 4) return []
-  const exact = list.filter((s) => s.sessionCode && s.sessionCode.toLowerCase() === q)
-  if (exact.length) return exact
-  return list.filter((s) => s.sessionCode && s.sessionCode.toLowerCase().startsWith(q))
+/** `from` / `to` ISO instants covering one local calendar day (server runs in UTC). */
+function dayRangeOpts(date) {
+  const from = startOfDay(date)
+  const to = new Date(from)
+  to.setDate(to.getDate() + 1)
+  return { from: from.toISOString(), to: to.toISOString() }
+}
+
+/** Stable key for a sessions query, so identical views are not fetched twice. */
+function sessionsOptsKey(opts) {
+  return JSON.stringify(
+    Object.entries(opts || {})
+      .filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
 }
 
 function sessionSortTime(session) {
@@ -741,6 +753,7 @@ export default function App() {
   /** day = date filter; client = all sessions for selected client (by cycle) */
   const [listMode, setListMode] = useState('day') // day | client | session
   const [sessionMatches, setSessionMatches] = useState([]) // session codes found by search / QR
+  const [sessionQuery, setSessionQuery] = useState('') // text the session-code search was run with
   const [bookedStaffCode, setBookedStaffCode] = useState('')
   const [toast, setToast] = useState('')
   const [savingClient, setSavingClient] = useState(false)
@@ -763,6 +776,16 @@ export default function App() {
     : []
   const canSearch = query.trim().length >= 3
 
+  const filterDate = useMemo(() => {
+    if (dateFilter === 'today') return todayISO()
+    if (dateFilter === 'yesterday') {
+      const d = todayISO()
+      d.setDate(d.getDate() - 1)
+      return d
+    }
+    return startOfDay(pickedDate)
+  }, [dateFilter, pickedDate])
+
   function showToast(msg) {
     setToast(msg)
     setTimeout(() => setToast(''), 2800)
@@ -772,15 +795,20 @@ export default function App() {
   const refreshSessionsRef = useRef(null)
   const autoRefreshSessionsRef = useRef(false)
   const sessionsRequestSeq = useRef(0)
+  const lastFetchedKeyRef = useRef('')
   const localSessionWriteAt = useRef(0)
 
   function touchLocalSessions() {
     localSessionWriteAt.current = Date.now()
   }
 
+  /** What the API should return for the list currently on screen (never "everything"). */
   function sessionsRefreshOpts() {
+    if (listMode === 'session' && sessionQuery) return { sessionCode: sessionQuery }
     if (listMode === 'client' && client?.phone) return { phone: client.phone }
-    return {}
+    if (dateFilter === 'nodate') return { noDate: true }
+    if (dateFilter === 'disputed') return { status: 'disputed' }
+    return dayRangeOpts(filterDate)
   }
 
   function clearSessionsAutoRefresh() {
@@ -810,6 +838,7 @@ export default function App() {
   async function refreshSessions(opts = sessionsRefreshOpts()) {
     const seq = ++sessionsRequestSeq.current
     const startedAt = Date.now()
+    lastFetchedKeyRef.current = sessionsOptsKey(opts)
     setLoadingSessions(true)
     try {
       const result = await listPosSessions(opts)
@@ -908,12 +937,19 @@ export default function App() {
 
   refreshSessionsRef.current = refreshSessions
 
+  // Load only what the current view needs: the selected day, no-date, disputed,
+  // one client, or the searched session code. Runs on mount and whenever the view changes.
+  const sessionsViewKey = sessionsOptsKey(sessionsRefreshOpts())
   useEffect(() => {
-    refreshSessions()
+    if (lastFetchedKeyRef.current === sessionsViewKey) return
+    refreshSessions(sessionsRefreshOpts())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionsViewKey])
+
+  useEffect(() => {
     return () => {
       clearSessionsAutoRefresh()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -948,25 +984,27 @@ export default function App() {
     return staff
   }
 
-  /** Cached sessions first; fetch the list once if the text looks like a session code. */
+  /** Ask the API for sessions by code (exact, or a 4+ character prefix). */
   async function lookupSessionsByCode(q) {
-    const local = findSessionsByCode(saved, q)
-    if (local.length) return local
-    if (!isRemoteSessionCodeCandidate(q)) return []
-    const result = await listPosSessions({})
+    if (!isSessionCodeCandidate(q)) return []
+    const result = await listPosSessions({ sessionCode: q })
     if (!result.ok) return []
-    const found = findSessionsByCode(result.sessions, q)
+    // An API without the session_code filter returns every session, so keep only real matches.
+    const needle = q.toLowerCase()
+    const codeOf = (s) => String(s.sessionCode || '').toLowerCase()
+    const exact = result.sessions.filter((s) => codeOf(s) === needle)
+    const found = exact.length ? exact : result.sessions.filter((s) => codeOf(s).startsWith(needle))
     if (found.length) {
-      setSaved((prev) => {
-        const codes = new Set(found.map((s) => s.sessionCode))
-        return [...found, ...prev.filter((s) => !codes.has(s.sessionCode))]
-      })
+      // The session view loads the same query, so skip its automatic fetch.
+      lastFetchedKeyRef.current = sessionsOptsKey({ sessionCode: q })
+      setSaved(found)
     }
     return found
   }
 
   function openSessionMatches(matches, q) {
     const codes = matches.map((s) => s.sessionCode)
+    setSessionQuery(q)
     setQuery(q)
     setSearched(false)
     setResults([])
@@ -985,6 +1023,7 @@ export default function App() {
 
   function closeSessionSearch() {
     setSessionMatches([])
+    setSessionQuery('')
     setListMode('day')
   }
 
@@ -1163,11 +1202,10 @@ export default function App() {
   }
 
   function leaveClient() {
-    const wasClientList = listMode === 'client'
     setClient(null)
     resetClientWork()
+    // Back to the day list; the view-change effect loads the selected day.
     setListMode('day')
-    if (wasClientList) refreshSessions({})
   }
 
   function closeClient() {
@@ -1692,16 +1730,6 @@ export default function App() {
       setSendingNote(false)
     }
   }
-
-  const filterDate = useMemo(() => {
-    if (dateFilter === 'today') return todayISO()
-    if (dateFilter === 'yesterday') {
-      const d = todayISO()
-      d.setDate(d.getDate() - 1)
-      return d
-    }
-    return startOfDay(pickedDate)
-  }, [dateFilter, pickedDate])
 
   const filteredSaved = useMemo(() => {
     if (listMode === 'session') {
@@ -2548,10 +2576,7 @@ export default function App() {
                   <button
                     type="button"
                     className="btn small ghost"
-                    onClick={() => {
-                      setListMode('day')
-                      refreshSessions()
-                    }}
+                    onClick={() => setListMode('day')}
                   >
                     Back to day view
                   </button>
