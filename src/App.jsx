@@ -82,7 +82,7 @@ const NO_SESSION_DATE = 'Not Started'
 
 /**
  * Text that could be a session code (hex, optionally dashed, 4+ chars). The API does the
- * matching; phone numbers and generated phone codes (YYYY-MM-DD-…) are skipped.
+ * matching; phone numbers and generated phone codes (YYYYMMDDHHMMSS or dashed) are skipped.
  */
 function isSessionCodeCandidate(text) {
   const q = String(text || '').trim()
@@ -724,7 +724,7 @@ function emptyClientForm() {
   }
 }
 
-/** year-month-date-hh-min-sec, e.g. 2026-11-23-15-58-04 */
+/** year month date hh min sec joined, e.g. 20261123155804 */
 function generatePhoneCode(date = new Date()) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -732,7 +732,7 @@ function generatePhoneCode(date = new Date()) {
   const hour = String(date.getHours()).padStart(2, '0')
   const min = String(date.getMinutes()).padStart(2, '0')
   const sec = String(date.getSeconds()).padStart(2, '0')
-  return `${year}-${month}-${day}-${hour}-${min}-${sec}`
+  return `${year}${month}${day}${hour}${min}${sec}`
 }
 
 function initialsFrom(name) {
