@@ -114,6 +114,19 @@ function sessionSortTime(session) {
   return Number.isNaN(t) ? 0 : t
 }
 
+/** created_at only, for sessions that have no session_date. */
+function createdSortTime(session) {
+  const t = Date.parse(session?.createdAt || '')
+  return Number.isNaN(t) ? 0 : t
+}
+
+/** Session date only. Newest first; same day breaks on created_at. */
+function datedSessionOrder(a, b) {
+  const byDate = sessionSortTime({ dateTime: b.dateTime }) - sessionSortTime({ dateTime: a.dateTime })
+  if (byDate !== 0) return byDate
+  return createdSortTime(b) - createdSortTime(a)
+}
+
 /** Pending, never started, and no session_date yet → voucher can be handed out. */
 /** Row/card tint: idle until a date, gold once started, lilac once ended. Completed stays white. */
 function sessionPhaseClass(session) {
@@ -1743,19 +1756,17 @@ export default function App() {
           return sp && phone && (sp === phone || sp.endsWith(phone) || phone.endsWith(sp))
         })
         .sort((a, b) => {
-          const aStarted = a.dateTime ? 1 : 0
-          const bStarted = b.dateTime ? 1 : 0
-          if (aStarted !== bStarted) return aStarted - bStarted
-          const ca = Number(a.cycleNum) || 0
-          const cb = Number(b.cycleNum) || 0
-          if (ca !== cb) return ca - cb
-          return sessionSortTime(a) - sessionSortTime(b)
+          const aDated = a.dateTime ? 1 : 0
+          const bDated = b.dateTime ? 1 : 0
+          if (aDated !== bDated) return aDated - bDated
+          if (!aDated) return createdSortTime(b) - createdSortTime(a)
+          return datedSessionOrder(a, b)
         })
     }
     if (dateFilter === 'nodate') {
       return saved
         .filter((s) => !s.dateTime)
-        .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
+        .sort((a, b) => createdSortTime(b) - createdSortTime(a))
     }
     if (dateFilter === 'disputed') {
       return saved
@@ -2572,7 +2583,7 @@ export default function App() {
                 </>
               ) : listMode === 'client' ? (
                 <>
-                  <span className="date-label">Not started first · then by cycle</span>
+                  <span className="date-label">No date first · then latest to oldest</span>
                   <button
                     type="button"
                     className="btn small ghost"
