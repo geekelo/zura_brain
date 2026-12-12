@@ -43,6 +43,7 @@ import SessionActions from './SessionActions'
 import SessionTherapists from './SessionTherapists'
 import AddPaymentModal from './AddPaymentModal'
 import ConfirmPaymentsModal from './ConfirmPaymentsModal'
+import ConfirmDialog from './ConfirmDialog'
 import ClientSupportModal from './ClientSupportModal'
 import AddCommentModal from './AddCommentModal'
 import DisputeModal from './DisputeModal'
@@ -783,6 +784,7 @@ export default function App() {
   const [disputeSession, setDisputeSession] = useState(null)
   const [receiptLightbox, setReceiptLightbox] = useState('')
   const [autoRefreshSessions, setAutoRefreshSessions] = useState(false)
+  const [timeConfirm, setTimeConfirm] = useState(null) // { action: 'start' | 'end', session }
 
   const clientBookings = client
     ? booked[clientKey(client)] || bookedByClient[clientKey(client)] || []
@@ -1552,6 +1554,26 @@ export default function App() {
     }
   }
 
+  function requestStartSavedSession(s) {
+    if (!s?.sessionCode) {
+      showToast('Session code required')
+      return
+    }
+    setTimeConfirm({ action: 'start', session: s })
+  }
+
+  function requestEndSavedSession(s) {
+    if (!s?.sessionCode) {
+      showToast('Session code required')
+      return
+    }
+    if (!toTimeOfDay(s.startTime)) {
+      showToast('Start time is required before ending')
+      return
+    }
+    setTimeConfirm({ action: 'end', session: s })
+  }
+
   async function startSavedSession(s) {
     if (!s.sessionCode) {
       showToast('Session code required')
@@ -1614,6 +1636,14 @@ export default function App() {
     } catch (err) {
       showToast(err?.message || 'Could not end session')
     }
+  }
+
+  async function confirmTimeAction() {
+    const pending = timeConfirm
+    setTimeConfirm(null)
+    if (!pending?.session) return
+    if (pending.action === 'start') await startSavedSession(pending.session)
+    if (pending.action === 'end') await endSavedSession(pending.session)
   }
 
   function openAssignSession(s) {
@@ -2881,7 +2911,7 @@ export default function App() {
                                   type="button"
                                   className="desk-text-btn desk-time-btn"
                                   disabled={!s.sessionCode}
-                                  onClick={() => startSavedSession(s)}
+                                  onClick={() => requestStartSavedSession(s)}
                                 >
                                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                     <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" />
@@ -2895,7 +2925,7 @@ export default function App() {
                                   type="button"
                                   className="desk-text-btn desk-time-btn"
                                   disabled={!s.sessionCode}
-                                  onClick={() => endSavedSession(s)}
+                                  onClick={() => requestEndSavedSession(s)}
                                 >
                                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                     <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" />
@@ -2999,8 +3029,8 @@ export default function App() {
                     selectedClient={client}
                     showStart={sessionTimeControls(s).showStart}
                     showEnd={sessionTimeControls(s).showEnd}
-                    onStart={startSavedSession}
-                    onEnd={endSavedSession}
+                    onStart={requestStartSavedSession}
+                    onEnd={requestEndSavedSession}
                     onAssign={openAssignSession}
                     onConfirm={openConfirmPayments}
                     onAddPayment={openAddPayment}
@@ -3061,6 +3091,19 @@ export default function App() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={!!timeConfirm}
+        title={timeConfirm?.action === 'end' ? 'End session?' : 'Start session?'}
+        message={
+          timeConfirm?.action === 'end'
+            ? `End the session for ${timeConfirm.session?.clientName || timeConfirm.session?.clientPhone || 'this client'} now?`
+            : `Start the session for ${timeConfirm?.session?.clientName || timeConfirm?.session?.clientPhone || 'this client'} now?`
+        }
+        confirmLabel={timeConfirm?.action === 'end' ? 'End' : 'Start'}
+        onCancel={() => setTimeConfirm(null)}
+        onConfirm={confirmTimeAction}
+      />
 
       {confirmPaymentsSession && (
         <ConfirmPaymentsModal

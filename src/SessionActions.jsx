@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import SessionStatusBadge from './SessionStatusBadge'
+import ConfirmDialog from './ConfirmDialog'
 import {
   sessionTypes,
   massageTypes,
@@ -339,6 +340,7 @@ export default function SessionActions({
   const [receiptLightbox, setReceiptLightbox] = useState('')
   const [adminNoteSt, setAdminNoteSt] = useState('')
   const [adminNoteBody, setAdminNoteBody] = useState('')
+  const [timeConfirm, setTimeConfirm] = useState(null) // 'start' | 'end'
 
   /** Prefer explicit tc for numeric admin codes; otherwise th (creator). */
   function paymentAuth() {
@@ -625,6 +627,27 @@ export default function SessionActions({
     })
   }
 
+  function requestStartSessionNow() {
+    if (!ss) {
+      showToast('Session code required')
+      return
+    }
+    setTimeConfirm('start')
+  }
+
+  function requestEndSessionNow() {
+    if (!ss) {
+      showToast('Session code required')
+      return
+    }
+    const start = toTimeOfDay(session.startTime) || toTimeOfDay(timesForm.start_time)
+    if (!start) {
+      showToast('Start time is required before ending')
+      return
+    }
+    setTimeConfirm('end')
+  }
+
   function startSessionNow() {
     if (!ss) {
       showToast('Session code required')
@@ -667,6 +690,13 @@ export default function SessionActions({
       applySession(result.session)
       showToast('Session ended')
     })
+  }
+
+  function confirmTimeAction() {
+    const action = timeConfirm
+    setTimeConfirm(null)
+    if (action === 'start') startSessionNow()
+    if (action === 'end') endSessionNow()
   }
 
   function addCommentLocal() {
@@ -897,12 +927,12 @@ export default function SessionActions({
       {(showStartBtn || showEndBtn) && (
         <div className="session-time-actions">
           {showStartBtn && (
-            <button type="button" className="btn primary" disabled={busy || !ss} onClick={startSessionNow}>
+            <button type="button" className="btn primary" disabled={busy || !ss} onClick={requestStartSessionNow}>
               {busy ? 'Starting…' : 'Start'}
             </button>
           )}
           {showEndBtn && (
-            <button type="button" className="btn primary" disabled={busy || !ss} onClick={endSessionNow}>
+            <button type="button" className="btn primary" disabled={busy || !ss} onClick={requestEndSessionNow}>
               {busy ? 'Ending…' : 'End'}
             </button>
           )}
@@ -1162,12 +1192,12 @@ export default function SessionActions({
           {(showStartBtn || showEndBtn) && (
             <div className="session-time-actions full">
               {showStartBtn && (
-                <button type="button" className="btn primary" disabled={busy || !ss} onClick={startSessionNow}>
+                <button type="button" className="btn primary" disabled={busy || !ss} onClick={requestStartSessionNow}>
                   {busy ? 'Starting…' : 'Start now'}
                 </button>
               )}
               {showEndBtn && (
-                <button type="button" className="btn primary" disabled={busy || !ss} onClick={endSessionNow}>
+                <button type="button" className="btn primary" disabled={busy || !ss} onClick={requestEndSessionNow}>
                   {busy ? 'Ending…' : 'End now'}
                 </button>
               )}
@@ -1554,6 +1584,19 @@ export default function SessionActions({
           </div>
         </form>
       )}
+
+      <ConfirmDialog
+        open={!!timeConfirm}
+        title={timeConfirm === 'end' ? 'End session?' : 'Start session?'}
+        message={
+          timeConfirm === 'end'
+            ? `End the session for ${clientName || session.clientName || session.clientPhone || 'this client'} now?`
+            : `Start the session for ${clientName || session.clientName || session.clientPhone || 'this client'} now?`
+        }
+        confirmLabel={timeConfirm === 'end' ? 'End' : 'Start'}
+        onCancel={() => setTimeConfirm(null)}
+        onConfirm={confirmTimeAction}
+      />
 
       {receiptLightbox && (
         <div
