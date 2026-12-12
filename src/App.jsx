@@ -38,6 +38,7 @@ import {
   toTimeOfDay,
   formatDuration,
 } from './api'
+import { downloadVoucher } from './voucher'
 import SessionActions from './SessionActions'
 import SessionTherapists from './SessionTherapists'
 import AddPaymentModal from './AddPaymentModal'
@@ -77,8 +78,91 @@ function formatLongDate(date) {
   })
 }
 
+const NO_SESSION_DATE = 'Not Started'
+
+/**
+ * Text that could be a session code (hex, optionally dashed, 4+ chars). The API does the
+ * matching; phone numbers and generated phone codes (YYYYMMDDHHMMSS or dashed) are skipped.
+ */
+function isSessionCodeCandidate(text) {
+  const q = String(text || '').trim()
+  if (!/^[0-9a-f-]{4,36}$/i.test(q)) return false
+  if (/^\d{9,}$/.test(q)) return false
+  if (/^\d{4}-\d{2}-\d{2}-/.test(q)) return false
+  return true
+}
+
+/** `from` / `to` ISO instants covering one local calendar day (server runs in UTC). */
+function dayRangeOpts(date) {
+  const from = startOfDay(date)
+  const to = new Date(from)
+  to.setDate(to.getDate() + 1)
+  return { from: from.toISOString(), to: to.toISOString() }
+}
+
+/** Stable key for a sessions query, so identical views are not fetched twice. */
+function sessionsOptsKey(opts) {
+  return JSON.stringify(
+    Object.entries(opts || {})
+      .filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+}
+
+function sessionSortTime(session) {
+  const t = Date.parse(session?.dateTime || session?.createdAt || '')
+  return Number.isNaN(t) ? 0 : t
+}
+
+/** created_at only, for sessions that have no session_date. */
+function createdSortTime(session) {
+  const t = Date.parse(session?.createdAt || '')
+  return Number.isNaN(t) ? 0 : t
+}
+
+/** Session date only. Newest first; same day breaks on created_at. */
+function datedSessionOrder(a, b) {
+  const byDate = sessionSortTime({ dateTime: b.dateTime }) - sessionSortTime({ dateTime: a.dateTime })
+  if (byDate !== 0) return byDate
+  return createdSortTime(b) - createdSortTime(a)
+}
+
+/** Pending, never started, and no session_date yet → voucher can be handed out. */
+/** Row/card tint: idle until a date, gold once started, lilac once ended. Completed stays white. */
+function sessionPhaseClass(session) {
+  const status = String(session?.status || '').toLowerCase()
+  const history = session?.sessionHistory || {}
+  if (status === 'completed' || history.completed) return ''
+  const ended = status === 'ended' || history.ended || hasSessionTime(session?.endTime)
+  const started = status === 'started' || history.started || hasSessionTime(session?.startTime)
+  if (ended) return 'phase-ended'
+  if (started) return 'phase-started'
+  if (!session?.dateTime) return 'phase-idle'
+  return ''
+}
+
+function voucherAvailable(session) {
+  return (
+    !!session?.sessionCode &&
+    !session.dateTime &&
+    String(session.status || '').toLowerCase() === 'pending' &&
+    !hasSessionTime(session.startTime)
+  )
+}
+
+function IconDownload({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 19h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 function formatDateTime(iso) {
+  if (!iso) return NO_SESSION_DATE
   const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return NO_SESSION_DATE
   return d.toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -89,6 +173,7 @@ function formatDateTime(iso) {
 }
 
 function formatSessionDay(iso) {
+  if (!iso) return NO_SESSION_DATE
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -220,6 +305,7 @@ function SessionMobileCard({
   onSupport,
   onComment,
   onDispute,
+  onVoucher,
   onManage,
   onOpenReceipt,
 }) {
@@ -235,10 +321,11 @@ function SessionMobileCard({
   const service = [s.sessionType, s.massageType].filter(Boolean).join(' · ') || '—'
   const cycleBits = [cycle.line, s.hands ? `${s.hands} hands` : ''].filter(Boolean).join('  |  ')
   const clientCycle = clientCycleLine(s, selectedClient)
+  const phase = sessionPhaseClass(s)
 
   return (
     <li
-      className={`session-card${active ? ' row-active' : ''}`}
+      className={`session-card${active ? ' row-active' : ''}${phase ? ` ${phase}` : ''}`}
       data-session-code={s.sessionCode || ''}
     >
       <div className="session-card-hero">
@@ -422,6 +509,16 @@ function SessionMobileCard({
             <IconComment size={22} />
           </button>
         </div>
+        {voucherAvailable(s) ? (
+          <button
+            type="button"
+            className="session-voucher-btn"
+            onClick={() => onVoucher?.(s)}
+          >
+            <IconDownload size={15} />
+            Download voucher
+          </button>
+        ) : null}
         {s.sessionHistory?.disputed ? (
           <button
             type="button"
@@ -627,7 +724,7 @@ function emptyClientForm() {
   }
 }
 
-/** year-month-date-hh-min-sec, e.g. 2026-11-23-15-58-04 */
+/** year month date hh min sec joined, e.g. 20261123155804 */
 function generatePhoneCode(date = new Date()) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -635,7 +732,7 @@ function generatePhoneCode(date = new Date()) {
   const hour = String(date.getHours()).padStart(2, '0')
   const min = String(date.getMinutes()).padStart(2, '0')
   const sec = String(date.getSeconds()).padStart(2, '0')
-  return `${year}-${month}-${day}-${hour}-${min}-${sec}`
+  return `${year}${month}${day}${hour}${min}${sec}`
 }
 
 function initialsFrom(name) {
@@ -651,6 +748,7 @@ export default function App() {
   const [scanQrOpen, setScanQrOpen] = useState(false)
   const [searched, setSearched] = useState(false)
   const [results, setResults] = useState([])
+  const [lastResults, setLastResults] = useState([])
   const [client, setClient] = useState(null)
   const [booked, setBooked] = useState({})
   const [saved, setSaved] = useState([])
@@ -663,10 +761,12 @@ export default function App() {
   const [sendingNote, setSendingNote] = useState(false)
   const [preferencesText, setPreferencesText] = useState('')
   const [savingPreferences, setSavingPreferences] = useState(false)
-  const [dateFilter, setDateFilter] = useState('today') // today | yesterday | pick | disputed
+  const [dateFilter, setDateFilter] = useState('today') // nodate | today | yesterday | pick | disputed
   const [pickedDate, setPickedDate] = useState(() => todayISO().toISOString().slice(0, 10))
   /** day = date filter; client = all sessions for selected client (by cycle) */
-  const [listMode, setListMode] = useState('day') // day | client
+  const [listMode, setListMode] = useState('day') // day | client | session
+  const [sessionMatches, setSessionMatches] = useState([]) // session codes found by search / QR
+  const [sessionQuery, setSessionQuery] = useState('') // text the session-code search was run with
   const [bookedStaffCode, setBookedStaffCode] = useState('')
   const [toast, setToast] = useState('')
   const [savingClient, setSavingClient] = useState(false)
@@ -689,6 +789,16 @@ export default function App() {
     : []
   const canSearch = query.trim().length >= 3
 
+  const filterDate = useMemo(() => {
+    if (dateFilter === 'today') return todayISO()
+    if (dateFilter === 'yesterday') {
+      const d = todayISO()
+      d.setDate(d.getDate() - 1)
+      return d
+    }
+    return startOfDay(pickedDate)
+  }, [dateFilter, pickedDate])
+
   function showToast(msg) {
     setToast(msg)
     setTimeout(() => setToast(''), 2800)
@@ -698,15 +808,20 @@ export default function App() {
   const refreshSessionsRef = useRef(null)
   const autoRefreshSessionsRef = useRef(false)
   const sessionsRequestSeq = useRef(0)
+  const lastFetchedKeyRef = useRef('')
   const localSessionWriteAt = useRef(0)
 
   function touchLocalSessions() {
     localSessionWriteAt.current = Date.now()
   }
 
+  /** What the API should return for the list currently on screen (never "everything"). */
   function sessionsRefreshOpts() {
+    if (listMode === 'session' && sessionQuery) return { sessionCode: sessionQuery }
     if (listMode === 'client' && client?.phone) return { phone: client.phone }
-    return {}
+    if (dateFilter === 'nodate') return { noDate: true }
+    if (dateFilter === 'disputed') return { status: 'disputed' }
+    return dayRangeOpts(filterDate)
   }
 
   function clearSessionsAutoRefresh() {
@@ -736,6 +851,7 @@ export default function App() {
   async function refreshSessions(opts = sessionsRefreshOpts()) {
     const seq = ++sessionsRequestSeq.current
     const startedAt = Date.now()
+    lastFetchedKeyRef.current = sessionsOptsKey(opts)
     setLoadingSessions(true)
     try {
       const result = await listPosSessions(opts)
@@ -834,12 +950,19 @@ export default function App() {
 
   refreshSessionsRef.current = refreshSessions
 
+  // Load only what the current view needs: the selected day, no-date, disputed,
+  // one client, or the searched session code. Runs on mount and whenever the view changes.
+  const sessionsViewKey = sessionsOptsKey(sessionsRefreshOpts())
   useEffect(() => {
-    refreshSessions()
+    if (lastFetchedKeyRef.current === sessionsViewKey) return
+    refreshSessions(sessionsRefreshOpts())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionsViewKey])
+
+  useEffect(() => {
     return () => {
       clearSessionsAutoRefresh()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -874,6 +997,49 @@ export default function App() {
     return staff
   }
 
+  /** Ask the API for sessions by code (exact, or a 4+ character prefix). */
+  async function lookupSessionsByCode(q) {
+    if (!isSessionCodeCandidate(q)) return []
+    const result = await listPosSessions({ sessionCode: q })
+    if (!result.ok) return []
+    // An API without the session_code filter returns every session, so keep only real matches.
+    const needle = q.toLowerCase()
+    const codeOf = (s) => String(s.sessionCode || '').toLowerCase()
+    const exact = result.sessions.filter((s) => codeOf(s) === needle)
+    const found = exact.length ? exact : result.sessions.filter((s) => codeOf(s).startsWith(needle))
+    if (found.length) {
+      // The session view loads the same query, so skip its automatic fetch.
+      lastFetchedKeyRef.current = sessionsOptsKey({ sessionCode: q })
+      setSaved(found)
+    }
+    return found
+  }
+
+  function openSessionMatches(matches, q) {
+    const codes = matches.map((s) => s.sessionCode)
+    setSessionQuery(q)
+    setQuery(q)
+    setSearched(false)
+    setResults([])
+    setClient(null)
+    setPanel(null)
+    setSessionMatches(codes)
+    setListMode('session')
+    showToast(codes.length === 1 ? `Session ${codes[0]}` : `${codes.length} sessions match`)
+    setTimeout(() => scrollToSession(codes[0]), 80)
+  }
+
+  function closeSearchResults() {
+    setResults([])
+    setSearched(false)
+  }
+
+  function closeSessionSearch() {
+    setSessionMatches([])
+    setSessionQuery('')
+    setListMode('day')
+  }
+
   async function runSearch(e, overrideQuery, { selectSingle = false } = {}) {
     e?.preventDefault()
     const q = String(overrideQuery ?? query).trim()
@@ -886,6 +1052,7 @@ export default function App() {
     setQuery(q)
     setSearched(true)
     setClient(null)
+    setLastResults([])
     setListMode('day')
     setPanel(null)
     setActiveSession(null)
@@ -898,6 +1065,12 @@ export default function App() {
     setSearching(true)
 
     try {
+      const codeMatches = await lookupSessionsByCode(q)
+      if (codeMatches.length) {
+        openSessionMatches(codeMatches, q)
+        return
+      }
+
       const result = await searchPosClients(q)
       if (!result.ok) {
         setResults([])
@@ -933,6 +1106,7 @@ export default function App() {
     setClient(null)
     setListMode('day')
     setResults([])
+    setLastResults([])
     setActiveSession(null)
     setAssignSession(null)
     setAddPaymentSession(null)
@@ -1028,7 +1202,44 @@ export default function App() {
     }
   }
 
+  function resetClientWork() {
+    setPanel(null)
+    setActiveSession(null)
+    setAssignSession(null)
+    setAddPaymentSession(null)
+    setConfirmPaymentsSession(null)
+    setClientSupportSession(null)
+    setAddCommentSession(null)
+    setNote('')
+    setNoteSent(false)
+  }
+
+  function leaveClient() {
+    setClient(null)
+    resetClientWork()
+    // Back to the day list; the view-change effect loads the selected day.
+    setListMode('day')
+  }
+
+  function closeClient() {
+    leaveClient()
+    setLastResults([])
+    setResults([])
+    setSearched(false)
+  }
+
+  function backToResults() {
+    const list = lastResults
+    leaveClient()
+    setResults(list)
+    setSearched(true)
+    setTimeout(() => {
+      document.querySelector('.results-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 60)
+  }
+
   function selectClient(c) {
+    setLastResults(results.length > 1 ? results : [])
     setClient(c)
     setResults([])
     setPanel(null)
@@ -1207,10 +1418,8 @@ export default function App() {
       setClient((c) => {
         if (!c) return c
         const api = result.session
-        // Prefer nested client values (updated by sync_client). Session fields
-        // are a fallback for older API responses.
-        const nextCycle = api.client?.cycle ?? api.cycle ?? c.cycle
-        const nextLength = api.client?.cycle_length ?? api.cycle_length ?? c.cycle_length
+        const nextCycle = api.cycle ?? c.cycle
+        const nextLength = api.cycle_length ?? c.cycle_length
         return {
           ...c,
           cycle: nextCycle,
@@ -1229,7 +1438,8 @@ export default function App() {
       })
       setForm(emptyForm())
       setPanel(null)
-      setDateFilter('today')
+      // New sessions have no session_date until they are started.
+      setDateFilter(row.dateTime ? 'today' : 'nodate')
       showToast('Session saved')
       refreshSessions()
     } catch (err) {
@@ -1466,6 +1676,14 @@ export default function App() {
     setDisputeSession(s)
   }
 
+  async function handleDownloadVoucher(s) {
+    try {
+      await downloadVoucher(s)
+    } catch (err) {
+      showToast(err?.message || 'Could not download voucher')
+    }
+  }
+
   function scrollToSession(sessionCode) {
     if (!sessionCode) return
     const matches = [...document.querySelectorAll('[data-session-code]')].filter(
@@ -1526,17 +1744,10 @@ export default function App() {
     }
   }
 
-  const filterDate = useMemo(() => {
-    if (dateFilter === 'today') return todayISO()
-    if (dateFilter === 'yesterday') {
-      const d = todayISO()
-      d.setDate(d.getDate() - 1)
-      return d
-    }
-    return startOfDay(pickedDate)
-  }, [dateFilter, pickedDate])
-
   const filteredSaved = useMemo(() => {
+    if (listMode === 'session') {
+      return saved.filter((s) => s.sessionCode && sessionMatches.includes(s.sessionCode))
+    }
     if (listMode === 'client' && client?.phone) {
       const phone = String(client.phone).replace(/\D/g, '')
       return [...saved]
@@ -1545,21 +1756,28 @@ export default function App() {
           return sp && phone && (sp === phone || sp.endsWith(phone) || phone.endsWith(sp))
         })
         .sort((a, b) => {
-          const ca = Number(a.cycleNum) || 0
-          const cb = Number(b.cycleNum) || 0
-          if (ca !== cb) return ca - cb
-          return new Date(a.dateTime) - new Date(b.dateTime)
+          const aDated = a.dateTime ? 1 : 0
+          const bDated = b.dateTime ? 1 : 0
+          if (aDated !== bDated) return aDated - bDated
+          if (!aDated) return createdSortTime(b) - createdSortTime(a)
+          return datedSessionOrder(a, b)
         })
+    }
+    if (dateFilter === 'nodate') {
+      return saved
+        .filter((s) => !s.dateTime)
+        .sort((a, b) => createdSortTime(b) - createdSortTime(a))
     }
     if (dateFilter === 'disputed') {
       return saved
         .filter((s) => String(s.status || '').toLowerCase() === 'disputed')
-        .sort((a, b) => new Date(b.dateTime) - new Date(a.dateTime))
+        .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
     }
+    // Day filters use session_date only (never created_at).
     return saved
-      .filter((s) => startOfDay(s.dateTime).getTime() === filterDate.getTime())
-      .sort((a, b) => new Date(b.dateTime) - new Date(a.dateTime))
-  }, [saved, filterDate, dateFilter, listMode, client])
+      .filter((s) => s.dateTime && startOfDay(s.dateTime).getTime() === filterDate.getTime())
+      .sort((a, b) => sessionSortTime(b) - sessionSortTime(a))
+  }, [saved, filterDate, dateFilter, listMode, client, sessionMatches])
 
   return (
     <div className="fd">
@@ -1592,14 +1810,14 @@ export default function App() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name, phone, or scan QR"
-              aria-label="Search client by name or phone"
+              placeholder="Search name, phone, session code, or scan QR"
+              aria-label="Search client by name or phone, or session by code"
             />
             <button
               type="button"
               className="btn outline"
               onClick={() => setScanQrOpen(true)}
-              title="Scan client QR code"
+              title="Scan client or voucher QR code"
             >
               Scan QR
             </button>
@@ -1612,7 +1830,7 @@ export default function App() {
           </div>
           <div className="info-banner">
             <span className="info-i">i</span>
-            Search by name or phone, or scan a Zura Spa client QR — the phone fills the search field.
+            Search by name, phone, or session code, or scan a client or voucher QR — it fills the search field.
           </div>
         </form>
 
@@ -1623,13 +1841,18 @@ export default function App() {
           showToast={showToast}
         />
 
-        {searched && !client && results.length === 0 && panel !== 'create' && (
+        {searched && !searching && !client && results.length === 0 && panel !== 'create' && (
           <div className="empty-card">
-            <h2>No client found</h2>
-            <p>Try another name or phone, or create a new client.</p>
-            <button type="button" className="btn primary" onClick={openCreateClient}>
-              + Create Client
-            </button>
+            <h2>No client or session found</h2>
+            <p>Try another name, phone, or session code, or create a new client.</p>
+            <div className="empty-card-actions">
+              <button type="button" className="btn primary" onClick={openCreateClient}>
+                + Create Client
+              </button>
+              <button type="button" className="btn ghost" onClick={closeSearchResults}>
+                Close
+              </button>
+            </div>
           </div>
         )}
 
@@ -1825,7 +2048,12 @@ export default function App() {
 
         {results.length > 0 && !client && (
           <section className="card results-card">
-            <h2>Search results</h2>
+            <div className="panel-head">
+              <h2>Search results</h2>
+              <button type="button" className="text-btn close-btn" onClick={closeSearchResults}>
+                Close ✕
+              </button>
+            </div>
             <ul className="result-list">
               {results.map((c) => (
                 <li key={clientKey(c) || c.phone || c.name}>
@@ -1847,6 +2075,18 @@ export default function App() {
           <section className="card client-card">
             <div className="client-panel">
               <div className="client-panel-main">
+                <div className="client-nav">
+                  {lastResults.length > 1 ? (
+                    <button type="button" className="text-btn client-nav-back" onClick={backToResults}>
+                      ← Back to results
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  <button type="button" className="text-btn close-btn" onClick={closeClient}>
+                    Close ✕
+                  </button>
+                </div>
                 <div className="client-identity">
                   <span className="avatar xl">{client.initials}</span>
                   <div className="client-identity-body">
@@ -2323,22 +2563,31 @@ export default function App() {
         <section className="card saved-card">
           <div className="saved-head">
             <h2>
-              {listMode === 'client' && client
-                ? `Sessions · ${client.name || client.phone}`
-                : 'Saved Sessions'}
+              {listMode === 'session'
+                ? `Session · ${sessionMatches.length === 1 ? sessionMatches[0] : query}`
+                : listMode === 'client' && client
+                  ? `Sessions · ${client.name || client.phone}`
+                  : 'Saved Sessions'}
               {loadingSessions ? ' …' : ''}
             </h2>
             <div className="date-filters">
-              {listMode === 'client' ? (
+              {listMode === 'session' ? (
                 <>
-                  <span className="date-label">Ordered by cycle</span>
+                  <span className="date-label">Found by session code</span>
+                  <button type="button" className="btn small ghost" onClick={closeSessionSearch}>
+                    Close ✕
+                  </button>
+                  <button type="button" className="btn small ghost" onClick={() => refreshSessions()}>
+                    Refresh
+                  </button>
+                </>
+              ) : listMode === 'client' ? (
+                <>
+                  <span className="date-label">No date first · then latest to oldest</span>
                   <button
                     type="button"
                     className="btn small ghost"
-                    onClick={() => {
-                      setListMode('day')
-                      refreshSessions()
-                    }}
+                    onClick={() => setListMode('day')}
                   >
                     Back to day view
                   </button>
@@ -2360,6 +2609,16 @@ export default function App() {
                 </>
               ) : (
                 <>
+                  <button
+                    type="button"
+                    className={dateFilter === 'nodate' ? 'active' : ''}
+                    onClick={() => {
+                      setListMode('day')
+                      setDateFilter('nodate')
+                    }}
+                  >
+                    No date
+                  </button>
                   <button
                     type="button"
                     className={dateFilter === 'today' ? 'active' : ''}
@@ -2400,7 +2659,9 @@ export default function App() {
                   >
                     Disputed
                   </button>
-                  {dateFilter === 'disputed' ? (
+                  {dateFilter === 'nodate' ? (
+                    <span className="date-label">Not started yet</span>
+                  ) : dateFilter === 'disputed' ? (
                     <span className="date-label">Current status disputed</span>
                   ) : dateFilter === 'pick' ? (
                     <input
@@ -2437,7 +2698,9 @@ export default function App() {
                 ? 'Loading sessions…'
                 : listMode === 'client'
                   ? 'No sessions for this client.'
-                  : dateFilter === 'disputed'
+                  : dateFilter === 'nodate'
+                    ? 'No sessions without a session date.'
+                    : dateFilter === 'disputed'
                     ? 'No sessions with status disputed.'
                     : 'No saved sessions for this day.'}
             </p>
@@ -2463,12 +2726,15 @@ export default function App() {
                       <tr
                         key={s.sessionCode || `row-${i}`}
                         data-session-code={s.sessionCode || ''}
-                        className={
+                        className={[
                           activeSession?.sessionCode &&
                           activeSession.sessionCode === s.sessionCode
                             ? 'row-active'
-                            : ''
-                        }
+                            : '',
+                          sessionPhaseClass(s),
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                       >
                         <td>
                           <span className="session-index">{i + 1}</span>
@@ -2678,6 +2944,16 @@ export default function App() {
                               >
                                 <IconComment />
                               </IconButton>
+                              {voucherAvailable(s) ? (
+                                <button
+                                  type="button"
+                                  className="desk-text-btn desk-voucher-btn"
+                                  onClick={() => handleDownloadVoucher(s)}
+                                >
+                                  <IconDownload size={13} />
+                                  Voucher
+                                </button>
+                              ) : null}
                               {s.sessionHistory?.disputed ? (
                                 <button
                                   type="button"
@@ -2731,6 +3007,7 @@ export default function App() {
                     onSupport={openClientSupport}
                     onComment={openAddComment}
                     onDispute={openDispute}
+                    onVoucher={handleDownloadVoucher}
                     onManage={openManageSession}
                     onOpenReceipt={setReceiptLightbox}
                   />
