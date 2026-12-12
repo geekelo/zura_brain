@@ -194,7 +194,7 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #ddd6fe;
+  background: #bfdbfe;
   font-size: 0.75rem;
   font-weight: 700;
   flex-shrink: 0;
@@ -460,23 +460,6 @@
   gap: 16px;
   padding: 22px 24px;
   min-width: 0;
-}
-
-.client-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: -8px 0 -4px;
-}
-
-.client-nav .text-btn {
-  color: var(--purple);
-  font-weight: 600;
-}
-
-.client-nav .text-btn:hover {
-  text-decoration: underline;
 }
 
 .client-panel-qr {
@@ -1314,40 +1297,8 @@ table tbody tr:hover {
   background: #faf8ff;
 }
 
-.session-table tbody tr.row-active:not(.phase-idle):not(.phase-started):not(.phase-ended) td {
+.session-table tbody tr.row-active td {
   background: #f6f1ff;
-}
-
-/* Tint at the top of the row, fading to white. Vertical so every cell matches (no seams). */
-.session-table tbody tr.phase-idle td {
-  background: linear-gradient(180deg, rgba(120, 113, 108, 0.1) 0%, #ffffff 100%);
-}
-
-.session-table tbody tr.phase-started td {
-  background: linear-gradient(180deg, rgba(244, 216, 138, 0.1) 0%, #ffffff 100%);
-}
-
-.session-table tbody tr.phase-ended td {
-  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, #ffffff 100%);
-}
-
-.session-table tbody tr.phase-idle:hover td {
-  background: linear-gradient(180deg, rgba(120, 113, 108, 0.16) 0%, #ffffff 100%);
-}
-
-.session-table tbody tr.phase-started:hover td {
-  background: linear-gradient(180deg, #ebc76d40 0%, #ffffff 100%);
-}
-
-.session-table tbody tr.phase-ended:hover td {
-  background: linear-gradient(180deg, rgba(168, 85, 247, 0.16) 0%, #ffffff 100%);
-}
-
-.session-table tbody tr.row-active.phase-idle,
-.session-table tbody tr.row-active.phase-started,
-.session-table tbody tr.row-active.phase-ended {
-  outline: 2px solid #7c3aed;
-  outline-offset: 1px;
 }
 
 .session-index {
@@ -1356,9 +1307,8 @@ table tbody tr:hover {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: transparent;
-  border: 1px solid #000;
-  color: #000;
+  background: #f3e8ff;
+  color: #6d28d9;
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -1448,29 +1398,6 @@ table tbody tr:hover {
   border-color: #ffedd5;
   background: #ffedd5;
   color: #c2410c;
-}
-
-.desk-voucher-btn {
-  border-color: #c4b5fd;
-  background: #ede9fe;
-  color: #5b21b6;
-  white-space: nowrap;
-}
-
-.session-voucher-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 36px;
-  border: 1px solid #c4b5fd;
-  border-radius: 14px;
-  background: #ede9fe;
-  color: #5b21b6;
-  font-size: 0.82rem;
-  font-weight: 800;
-  white-space: nowrap;
 }
 
 .desk-dispute-btn {
@@ -1934,48 +1861,6 @@ table tbody tr:hover {
   border-color: color-mix(in srgb, var(--purple) 45%, #ede9fe);
 }
 
-.session-card.phase-idle {
-  background: linear-gradient(180deg, rgba(120, 113, 108, 0.1) 0%, #ffffff 100%);
-  border-color: rgba(120, 113, 108, 0.2);
-}
-
-.session-card.phase-idle .session-card-hero {
-  background: linear-gradient(180deg, rgba(120, 113, 108, 0.1) 0%, rgba(120, 113, 108, 0) 100%);
-}
-
-.session-card.phase-idle .session-card-section {
-  background: rgba(120, 113, 108, 0.12);
-  border-color: rgba(120, 113, 108, 0.2);
-}
-
-.session-card.phase-started {
-  background: linear-gradient(180deg, rgba(244, 216, 138, 0.1) 0%, #ffffff 100%);
-  border-color: #e2c26a6e;
-}
-
-.session-card.phase-started .session-card-hero {
-  background: linear-gradient(180deg, rgba(244, 216, 138, 0.1) 0%, rgba(244, 216, 138, 0) 100%);
-}
-
-.session-card.phase-started .session-card-section {
-  background: rgba(244, 216, 138, 0.3);
-  border-color: rgba(226, 194, 106, 0.4);
-}
-
-.session-card.phase-ended {
-  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, #ffffff 100%);
-  border-color: rgba(168, 85, 247, 0.22);
-}
-
-.session-card.phase-ended .session-card-hero {
-  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, rgba(168, 85, 247, 0) 100%);
-}
-
-.session-card.phase-ended .session-card-section {
-  background: rgba(168, 85, 247, 0.12);
-  border-color: rgba(168, 85, 247, 0.2);
-}
-
 .session-card-hero {
   position: relative;
   padding: 12px 14px 8px;
@@ -1996,9 +1881,8 @@ table tbody tr:hover {
   align-items: center;
   padding: 3px 8px;
   border-radius: 999px;
-  background: transparent;
-  border: 1px solid #000;
-  color: #000;
+  background: #fff;
+  color: var(--purple);
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -2076,7 +1960,7 @@ table tbody tr:hover {
 
 .session-card-icon {
   flex: 0 0 auto;
-  color: #000;
+  color: #7c3aed;
 }
 
 .session-card-chips {
@@ -2144,13 +2028,12 @@ table tbody tr:hover {
   flex: 0 0 28px;
   border-radius: 10px;
   background: #f5f3ff;
-  color: #000;
+  color: #7c3aed;
 }
 
 .session-card-glyph .lotus {
   width: 22px;
   height: 22px;
-  color: #000;
 }
 
 .session-card-times {
@@ -3743,11 +3626,4 @@ table tbody tr.row-active {
 .date-filters > button.active:hover,
 .action-tabs button.active:hover {
   background: #46347e;
-}
-
-.empty-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
 }
