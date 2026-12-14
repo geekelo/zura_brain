@@ -44,6 +44,7 @@ import SessionTherapists from './SessionTherapists'
 import AddPaymentModal from './AddPaymentModal'
 import ConfirmPaymentsModal from './ConfirmPaymentsModal'
 import ConfirmDialog from './ConfirmDialog'
+import { useDeskLogout } from './LoginPage'
 import ClientSupportModal from './ClientSupportModal'
 import AddCommentModal from './AddCommentModal'
 import DisputeModal from './DisputeModal'
@@ -744,6 +745,7 @@ function initialsFrom(name) {
 }
 
 export default function App() {
+  const logout = useDeskLogout()
   const [clientList, setClientList] = useState(clients)
   const [query, setQuery] = useState('')
   const [scanQrOpen, setScanQrOpen] = useState(false)
@@ -1828,6 +1830,9 @@ export default function App() {
             <span className="avatar">FD</span>
             <span>Front Desk</span>
           </div>
+          <button type="button" className="btn ghost small" onClick={logout}>
+            Log out
+          </button>
         </div>
       </header>
 
