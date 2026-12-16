@@ -653,7 +653,7 @@ function parseCycleLength(value, cycle) {
     return 'bonus'
   }
   const n = Number(value)
-  if (![1, 2, 3, 4].includes(n)) return null
+  if (![0, 1, 2, 3, 4].includes(n)) return null
   return n
 }
 
@@ -1159,7 +1159,7 @@ export default function App() {
 
     const cycle = Math.max(0, Number(clientForm.cycle) || 0)
     const cycleLength = parseCycleLength(clientForm.cycle_length, cycle)
-    if (!cycleLength) {
+    if (cycleLength == null) {
       showToast(
         clientForm.cycle_length === 'bonus' && !isEvenCycle(cycle)
           ? 'Bonus is only available when cycle is an even number'
@@ -2054,6 +2054,7 @@ export default function App() {
                     onChange={(e) => setClientForm((f) => ({ ...f, cycle_length: e.target.value }))}
                     required
                   >
+                    <option value="0">0</option>
                     <option value="1">1</option>
                     <option value="2">2</option>
                     <option value="3">3</option>
