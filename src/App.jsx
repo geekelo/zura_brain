@@ -17,6 +17,7 @@ import {
   staffDirectory,
   paymentStatusLabel,
   paymentStatusBadgeClass,
+  paymentTypeLabel,
   whatsappTemplates,
 } from './data'
 import {
@@ -564,7 +565,7 @@ function PaymentMethodsDisplay({ paymentMethods, onOpenReceipt }) {
             <div className="payment-method-main">
               <strong className="payment-method-amount">{formatMoney(pm.amount)}</strong>
               <span className="payment-method-meta">
-                {[pm.source, pm.type].filter(Boolean).join(' · ') || '—'}
+                {[pm.source, paymentTypeLabel(pm.type)].filter(Boolean).join(' · ') || '—'}
               </span>
               {pm.status ? (
                 <span className={`badge ${paymentStatusBadgeClass(pm.status)}`}>{paymentStatusLabel(pm.status)}</span>
@@ -719,7 +720,7 @@ function emptyClientForm() {
     other_phones: '',
     sex: 'M',
     cycle: '0',
-    cycle_length: '4',
+    cycle_length: '0',
     adult: true,
     staffCode: '',
     phoneCode: generatePhoneCode(),
@@ -1137,7 +1138,7 @@ export default function App() {
       showToast('Cycle is required')
       return
     }
-    if (!clientForm.cycle_length) {
+    if (clientForm.cycle_length === '' || clientForm.cycle_length == null) {
       showToast('Cycle length is required')
       return
     }

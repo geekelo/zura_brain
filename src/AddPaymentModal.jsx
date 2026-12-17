@@ -1,56 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   paymentSources,
   paymentTypes,
+  paymentTypeLabel,
   paymentStatuses,
   paymentStatusLabel,
 } from './data'
 import { createPosPaymentMethod, normalizePaymentMethod, paymentReceiptImgUrl } from './api'
-
-function ReceiptPicker({ previewUrl, fileName, disabled, onPick, onClear, showToast }) {
-  const inputRef = useRef(null)
-  return (
-    <div className="receipt-field full">
-      <span className="label-text">Receipt (optional)</span>
-      {previewUrl ? (
-        <div className="receipt-preview-row">
-          <img src={previewUrl} alt="" className="receipt-thumb" />
-          <div>
-            <p className="muted">{fileName || 'Selected image'}</p>
-            <button type="button" className="text-btn" disabled={disabled} onClick={onClear}>
-              Remove
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="btn ghost"
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
-          Choose image
-        </button>
-      )}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file) return
-          if (!String(file.type || '').startsWith('image/')) {
-            showToast('Choose an image file')
-            return
-          }
-          onPick(file)
-        }}
-      />
-    </div>
-  )
-}
+import ReceiptImageField from './ReceiptImageField'
 
 export default function AddPaymentModal({ session, showToast, onClose, onAdded }) {
   const [busy, setBusy] = useState(false)
@@ -177,7 +134,7 @@ export default function AddPaymentModal({ session, showToast, onClose, onAdded }
             <select value={form.type} onChange={(e) => setField('type', e.target.value)}>
               {paymentTypes.map((t) => (
                 <option key={t} value={t}>
-                  {t}
+                  {paymentTypeLabel(t)}
                 </option>
               ))}
             </select>
@@ -203,12 +160,16 @@ export default function AddPaymentModal({ session, showToast, onClose, onAdded }
               ))}
             </select>
           </label>
-          <ReceiptPicker
+          <ReceiptImageField
             previewUrl={receiptPreview}
             fileName={receiptFile?.name}
             disabled={busy}
             showToast={showToast}
             onPick={(file) => {
+              if (!String(file?.type || '').startsWith('image/')) {
+                showToast('Choose an image file')
+                return
+              }
               if (receiptPreview) URL.revokeObjectURL(receiptPreview)
               setReceiptFile(file)
               setReceiptPreview(URL.createObjectURL(file))

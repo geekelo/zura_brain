@@ -70,7 +70,7 @@ export function toSentenceCase(value) {
 export const handsOptions = ['2', '4', '6']
 export const DEFAULT_AMOUNT = 35000
 export const amountOptions = [65000, 35000, 30000, 25000, 15000, 0]
-export const clientSupportDescriptions = ['car wash', 'purchase']
+export const clientSupportDescriptions = ['car wash', 'purchase', 'Extra therapist']
 export const DEFAULT_CLIENT_SUPPORT_AMOUNT = 500
 export const clientSupportTypes = [
   { value: 'payin', label: 'Pay in' },
@@ -103,7 +103,13 @@ export const paymentSources = [
   'moniepoint',
   'other',
 ]
-export const paymentTypes = ['massage', 'lunez', 'tip', 'other']
+export const paymentTypes = ['massage', 'lunez', 'tip', 'other', 'extra therapist']
+
+export function paymentTypeLabel(type) {
+  const key = String(type || '').trim().toLowerCase()
+  if (key === 'extra therapist') return 'Extra therapist'
+  return String(type || '')
+}
 /** API value → display label */
 export const paymentStatuses = [
   { value: 'pending', label: 'Unconfirmed' },

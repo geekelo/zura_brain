@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { paymentStatusBadgeClass, paymentStatusLabel } from './data'
+import { paymentStatusBadgeClass, paymentStatusLabel, paymentTypeLabel } from './data'
 import {
   updatePosPaymentMethod,
   verifyPosSessionPayment,
@@ -166,7 +166,7 @@ export default function ConfirmPaymentsModal({
                       <div className="payment-method-main">
                         <strong className="payment-method-amount">{formatMoney(pm.amount)}</strong>
                         <span className="payment-method-meta">
-                          {[pm.source, pm.type].filter(Boolean).join(' · ') || '—'}
+                          {[pm.source, paymentTypeLabel(pm.type)].filter(Boolean).join(' · ') || '—'}
                         </span>
                         {pm.status ? (
                           <span className={`badge ${paymentStatusBadgeClass(pm.status)}`}>{paymentStatusLabel(pm.status)}</span>
